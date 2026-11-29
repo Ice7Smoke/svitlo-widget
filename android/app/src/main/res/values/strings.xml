@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Світло</string>
+    <string name="group_label">ГРУПА</string>
+    <string name="tap_to_setup">Налаштуйте</string>
+    <string name="bar_description">Графік відключень на сьогодні</string>
+    <string name="widget_description">Номер групи і графік відключень на сьогодні</string>
+</resources>

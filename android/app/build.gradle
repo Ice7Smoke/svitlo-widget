@@ -1,0 +1,54 @@
+plugins {
+    id 'com.android.application'
+}
+
+def dataUrl = project.findProperty('dataUrl') ?: 'https://USERNAME.github.io/svitlo-widget/data/'
+def code = Integer.parseInt((project.findProperty('versionCode') ?: '1').toString())
+def ks = System.getenv('KEYSTORE_FILE')
+
+android {
+    namespace 'ua.svitlo.widget'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'ua.svitlo.widget'
+        minSdk 26
+        targetSdk 34
+        versionCode code
+        versionName "1.0.${code}"
+        buildConfigField 'String', 'DATA_URL', "\"${dataUrl}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS')
+                keyPassword System.getenv('KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Якщо ключ підпису не задано в секретах GitHub — підписуємо debug-ключем
+            signingConfig ks ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

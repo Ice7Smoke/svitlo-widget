@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg">#FFFFFFFF</color>
+    <color name="ink">#FF17181C</color>
+    <color name="muted">#FF6B6D75</color>
+    <color name="pill">#40FFC531</color>
+</resources>
