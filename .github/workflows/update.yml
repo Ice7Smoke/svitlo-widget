@@ -1,9 +1,11 @@
 name: Оновлення графіків і сайту
 
 on:
-  schedule:
-    - cron: '*/15 * * * *'   # кожні 15 хвилин (GitHub може запускати з затримкою)
+  # Основний запуск — кожні 10 хв з cron-job.org (через GitHub API)
   workflow_dispatch:
+  # Запасний розклад GitHub — раз на годину, якщо cron-job.org не спрацює
+  schedule:
+    - cron: '17 * * * *'
   push:
     branches: [main]
     paths:
@@ -13,6 +15,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: pages-update
@@ -21,7 +24,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -29,12 +32,15 @@ jobs:
         with:
           node-version: 22
 
-      - name: Попередні дані (на випадок, якщо якийсь регіон не відповість)
+      - name: Попередня версія сайту
         run: |
-          mkdir -p out/data
+          mkdir -p prev out
           if git fetch --depth 1 origin gh-pages 2>/dev/null; then
-            git archive FETCH_HEAD data | tar -x -C out || true
+            git archive FETCH_HEAD | tar -x -C prev
+            # старі дані — запас на випадок, якщо якийсь регіон не відповість
+            [ -d prev/data ] && cp -r prev/data out/data
           fi
+          mkdir -p out/data
 
       - name: Збір графіків
         run: node scripts/fetch.mjs out/data
@@ -44,10 +50,14 @@ jobs:
           cp -r site/. out/
           touch out/.nojekyll
 
-      - name: Публікація в гілку gh-pages
+      - name: Публікація в гілку gh-pages (лише якщо щось змінилося)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          if diff -rq prev out >/dev/null 2>&1; then
+            echo "Дані не змінилися — сайт не перезбираємо"
+            exit 0
+          fi
           cd out
           git init -q -b gh-pages
           git config user.name "github-actions[bot]"
@@ -55,3 +65,12 @@ jobs:
           git add -A
           git commit -qm "Графіки $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+
+      # GitHub вимикає розклад у репозиторіях, де 60 днів не було комітів.
+      # Повторне «увімкнення» workflow через API скидає цей лічильник,
+      # тож нічого не доведеться продовжувати вручну.
+      - name: Не дати GitHub вимкнути автооновлення
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/update.yml/enable" || true
