@@ -144,6 +144,11 @@ final class Data {
         return String.format(java.util.Locale.ROOT, "%04d-%02d-%02d", n.getYear(), n.getMonthValue(), n.getDayOfMonth());
     }
 
+    static String tomorrow() {
+        ZonedDateTime n = now().plusDays(1);
+        return String.format(java.util.Locale.ROOT, "%04d-%02d-%02d", n.getYear(), n.getMonthValue(), n.getDayOfMonth());
+    }
+
     static int nowMin() {
         ZonedDateTime n = now();
         return n.getHour() * 60 + n.getMinute();
