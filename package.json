@@ -1,0 +1,9 @@
+{
+  "name": "svitlo-widget",
+  "private": true,
+  "type": "module",
+  "description": "Графіки відключень світла для всіх регіонів України: сайт і віджети для iPhone та Android",
+  "scripts": {
+    "fetch": "node scripts/fetch.mjs out/data"
+  }
+}
