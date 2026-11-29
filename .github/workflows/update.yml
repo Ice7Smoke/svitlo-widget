@@ -1,0 +1,63 @@
+name: Оновлення графіків і сайту
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'   # кожні 15 хвилин (GitHub може запускати з затримкою)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'scripts/**'
+      - '.github/workflows/update.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Бібліотека ua-outages
+        run: |
+          git clone --depth 1 https://github.com/hukpo/ua-outages vendor/ua-outages
+          (cd vendor/ua-outages && (npm ci || npm install) && npm run build --if-present)
+          npm install --no-save ./vendor/ua-outages
+
+      - name: Попередні дані (на випадок, якщо якийсь регіон не відповість)
+        run: |
+          mkdir -p out/data
+          if git fetch --depth 1 origin gh-pages 2>/dev/null; then
+            git archive FETCH_HEAD data | tar -x -C out || true
+          fi
+
+      - name: Збір графіків
+        run: node scripts/fetch.mjs out/data
+
+      - name: Сайт
+        run: |
+          cp -r site/. out/
+          touch out/.nojekyll
+
+      - name: Публікація в гілку gh-pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd out
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Графіки $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
