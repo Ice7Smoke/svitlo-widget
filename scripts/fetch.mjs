@@ -20,35 +20,41 @@ const FEED = process.env.FEED_URL ||
   'https://raw.githubusercontent.com/lapin7771n/battery-eta-outages/outage-feed/'
 const TZ = 'Europe/Kyiv'
 
-// id оператора у фіді → [наш короткий id, назва у виборі регіону]
-// Назви — обласні центри в називному відмінку; графік діє для всієї області.
+// id оператора у фіді → [наш короткий id, область, оператор]
+// Графік обленерго діє для всієї області: Ковель і Луцьк мають ті самі черги,
+// різниться лише черга конкретної адреси. Оператор вказуємо лише там, де
+// в одній області їх кілька (Дніпропетровщина: ДТЕК і ЦЕК).
+// id лишаються старими, щоб не зламати вже встановлені віджети.
 const REGIONS = {
-  'dtek-kem': ['kyiv', 'Київ'],
-  'dtek-krem': ['kyiv-region', 'Київ (область)'],
-  'dtek-dnem': ['dnipro', 'Дніпро'],
-  'cek': ['dnipro-cek', 'Дніпро (ЦЕК)'],
-  'dtek-oem': ['odesa', 'Одеса'],
-  'dtek-dem': ['donetsk', 'Донеччина'],
-  'lviv-oe': ['lviv', 'Львів'],
-  'ternopil-oe': ['ternopil', 'Тернопіль'],
-  'zakarpattia-oe': ['zakarpattia', 'Ужгород'],
-  'prykarpattia-oe': ['ivano-frankivsk', 'Івано-Франківськ'],
-  'chernivtsi-oe': ['chernivtsi', 'Чернівці'],
-  'rivne-oe': ['rivne', 'Рівне'],
-  'volyn-oe': ['volyn', 'Луцьк'],
-  'khmelnytskyi-oe': ['khmelnytskyi', 'Хмельницький'],
-  'chernihiv-oe': ['chernihiv', 'Чернігів'],
-  'zhytomyr-oe': ['zhytomyr', 'Житомир'],
-  'kirovohrad-oe': ['kirovohrad', 'Кропивницький'],
-  'cherkasy-oe': ['cherkasy', 'Черкаси'],
-  'sumy-oe': ['sumy', 'Суми'],
-  'poltava-oe': ['poltava', 'Полтава'],
-  'kharkiv-oe': ['kharkiv', 'Харків'],
-  'zaporizhzhia-oe': ['zaporizhzhia', 'Запоріжжя'],
-  'mykolaiv-oe': ['mykolaiv', 'Миколаїв'],
-  'vinnytsia-oe': ['vinnytsia', 'Вінниця'],
-  'kherson-oe': ['kherson', 'Херсон'],
+  'dtek-kem': ['kyiv', 'Київ (місто)'],
+  'dtek-krem': ['kyiv-region', 'Київська область'],
+  'dtek-dnem': ['dnipro', 'Дніпропетровська область', 'ДТЕК'],
+  'cek': ['dnipro-cek', 'Дніпропетровська область', 'ЦЕК'],
+  'dtek-oem': ['odesa', 'Одеська область'],
+  'dtek-dem': ['donetsk', 'Донецька область'],
+  'lviv-oe': ['lviv', 'Львівська область'],
+  'ternopil-oe': ['ternopil', 'Тернопільська область'],
+  'zakarpattia-oe': ['zakarpattia', 'Закарпатська область'],
+  'prykarpattia-oe': ['ivano-frankivsk', 'Івано-Франківська область'],
+  'chernivtsi-oe': ['chernivtsi', 'Чернівецька область'],
+  'rivne-oe': ['rivne', 'Рівненська область'],
+  'volyn-oe': ['volyn', 'Волинська область'],
+  'khmelnytskyi-oe': ['khmelnytskyi', 'Хмельницька область'],
+  'chernihiv-oe': ['chernihiv', 'Чернігівська область'],
+  'zhytomyr-oe': ['zhytomyr', 'Житомирська область'],
+  'kirovohrad-oe': ['kirovohrad', 'Кіровоградська область'],
+  'cherkasy-oe': ['cherkasy', 'Черкаська область'],
+  'sumy-oe': ['sumy', 'Сумська область'],
+  'poltava-oe': ['poltava', 'Полтавська область'],
+  'kharkiv-oe': ['kharkiv', 'Харківська область'],
+  'zaporizhzhia-oe': ['zaporizhzhia', 'Запорізька область'],
+  'mykolaiv-oe': ['mykolaiv', 'Миколаївська область'],
+  'vinnytsia-oe': ['vinnytsia', 'Вінницька область'],
+  'kherson-oe': ['kherson', 'Херсонська область'],
 }
+
+// Повна назва для списків (Android-віджет показує саме її)
+const fullName = (oblast, company) => company ? `${oblast} (${company})` : oblast
 
 // ---------- допоміжне ----------
 
@@ -145,7 +151,8 @@ async function main() {
   let okCount = 0
 
   for (const op of operators) {
-    const [id, name] = REGIONS[op] || [op, op]
+    const [id, oblast, company = null] = REGIONS[op] || [op, op]
+    const name = fullName(oblast, company)
     try {
       const feed = await getJSON(`${op}.json`)
       const groups = convertRegion(feed, dates)
@@ -158,21 +165,23 @@ async function main() {
       await writeFile(path.join(OUT, `${id}.json`), JSON.stringify({
         region: id,
         name,
+        oblast,
+        company,
         updatedAt: index[op].updatedAt || null,
         fetchedAt: stamp,
         groups,
       }))
-      out.push({ id, name, groups: list, ok: index[op].ok !== false, fetchedAt: stamp })
+      out.push({ id, name, oblast, company, groups: list, ok: index[op].ok !== false, fetchedAt: stamp })
       okCount++
       console.log(`✔ ${op} → ${id}: ${list.length} груп`)
     } catch (e) {
       const old = oldById.get(id)
-      if (old) out.push({ ...old, ok: false, error: String(e?.message || e).slice(0, 200) })
+      if (old) out.push({ ...old, name, oblast, company, ok: false, error: String(e?.message || e).slice(0, 200) })
       console.warn(`✘ ${op}: ${e?.message || e}`)
     }
   }
 
-  out.sort((a, b) => a.name.localeCompare(b.name, 'uk'))
+  out.sort((a, b) => a.name.localeCompare(b.name, 'uk', { numeric: true }))
   await writeFile(path.join(OUT, 'regions.json'),
     JSON.stringify({
       generatedAt: out.map((r) => r.fetchedAt).filter(Boolean).sort().pop() || now.toISOString(),
