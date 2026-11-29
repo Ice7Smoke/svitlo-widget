@@ -148,6 +148,31 @@
   }
   .groups button[aria-pressed="true"] { background: var(--on); border-color: var(--on); color: #17181c; }
   .hint { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+  .step { margin-top: 16px; }
+  input.search {
+    width: 100%; font: inherit; font-size: 16px; padding: 12px 14px; border-radius: 14px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+  }
+  .sugg { list-style: none; margin: 6px 0 0; padding: 0; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
+  .sugg:empty { display: none; }
+  .sugg button {
+    display: flex; justify-content: space-between; gap: 10px; width: 100%; text-align: left;
+    font: inherit; font-size: 15px; padding: 11px 14px; border: 0; border-top: 1px solid var(--line);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .sugg li:first-child button { border-top: 0; }
+  .sugg button span { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 8px; margin-top: 8px;
+    background: var(--on-soft); border-radius: 999px; padding: 6px 8px 6px 12px; font-size: 14px; font-weight: 600;
+  }
+  .chip button { border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; }
+  .ops { display: flex; gap: 8px; }
+  .ops button {
+    flex: 1; font: inherit; font-weight: 700; font-size: 16px; padding: 12px 0; border-radius: 14px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer;
+  }
+  .ops button[aria-pressed="true"] { background: var(--on); border-color: var(--on); color: #17181c; }
   .hint a { color: inherit; }
 
   /* ---------- Інструкції ---------- */
@@ -197,7 +222,7 @@
       <div>
         <div class="w-label">Група</div>
         <div class="w-group" id="wGroup">—</div>
-        <div class="w-region" id="wRegion">Оберіть регіон і групу нижче</div>
+        <div class="w-region" id="wRegion">Оберіть область і групу нижче</div>
       </div>
       <span class="pill unknown" id="wPill"><span class="dot"></span><span id="wPillText">—</span></span>
     </div>
@@ -213,11 +238,26 @@
   </article>
 
   <section class="card">
-    <h2>Ваш регіон і група</h2>
-    <label class="fld" for="region">Регіон</label>
-    <select id="region"><option value="">Завантаження…</option></select>
+    <h2>Ваш населений пункт і група</h2>
+    <label class="fld" for="oblast">Область</label>
+    <select id="oblast"><option value="">Завантаження…</option></select>
+
+    <div class="step">
+      <label class="fld" for="city">Місто або село <span style="font-weight:400">(необов’язково)</span></label>
+      <input class="search" id="city" type="search" placeholder="Почніть вводити, напр. Ковель" autocomplete="off" enterkeyhint="done">
+      <ul class="sugg" id="sugg"></ul>
+      <div class="chip" id="cityChip" hidden><span id="cityChipText"></span><button type="button" id="cityClear" aria-label="Прибрати місто">×</button></div>
+    </div>
+
+    <div class="step" id="opsBox" hidden>
+      <label class="fld">Ваш оператор</label>
+      <div class="ops" id="ops"></div>
+      <p class="hint">У цій області працюють дві компанії, у кожної свій графік. Хто ваш оператор — видно в рахунку за світло.</p>
+    </div>
+
     <div class="groups" id="groups"></div>
-    <p class="hint" id="groupHint">Не знаєте свою групу? Її можна знайти за адресою на сайті вашого обленерго або в особистому кабінеті.</p>
+    <p class="hint" id="areaHint" hidden></p>
+    <p class="hint" id="groupHint">Не знаєте свою групу (чергу)? Її можна знайти за адресою на сайті вашого обленерго, у його чат-боті або в особистому кабінеті.</p>
   </section>
 
   <section class="card">
@@ -322,10 +362,63 @@
       '6.2': [{ date: today, status: 'unknown', intervals: [] }],
     };
     const regions = [
-      { id: 'lviv', name: 'Львів', groups: Object.keys(groups), ok: true },
-      { id: 'kyiv', name: 'Київ', groups: Object.keys(groups), ok: true },
+      { id: 'kyiv', name: 'Київ (місто)', oblast: 'Київ (місто)', groups: Object.keys(groups), ok: true },
+      { id: 'dnipro', name: 'Дніпропетровська область (ДТЕК)', oblast: 'Дніпропетровська область', company: 'ДТЕК', groups: Object.keys(groups), ok: true },
+      { id: 'dnipro-cek', name: 'Дніпропетровська область (ЦЕК)', oblast: 'Дніпропетровська область', company: 'ЦЕК', groups: Object.keys(groups), ok: true },
+      { id: 'lviv', name: 'Львівська область', oblast: 'Львівська область', groups: Object.keys(groups), ok: true },
+      { id: 'volyn', name: 'Волинська область', oblast: 'Волинська область', groups: Object.keys(groups), ok: true },
     ];
-    return { regions, files: { lviv: { name: 'Львів', fetchedAt: new Date().toISOString(), groups }, kyiv: { name: 'Київ', fetchedAt: new Date().toISOString(), groups } } };
+    const f = () => ({ fetchedAt: new Date().toISOString(), groups });
+    return { regions, files: { kyiv: f(), dnipro: f(), 'dnipro-cek': f(), lviv: f(), volyn: f() } };
+  }
+
+  // ---------- міста ----------
+  // Обласні та районні центри й інші помітні міста. Графік обленерго
+  // однаковий для всієї області, тож місто лише допомагає знайти область
+  // і підписує картку. Тернополя у фіді немає — його міста не покажуться.
+  const CITIES = {
+    'Київ (місто)': 'Київ',
+    'Київська область': 'Біла Церква,Бориспіль,Бровари,Буча,Вишгород,Обухів,Фастів,Ірпінь,Гостомель,Ворзель,Васильків,Боярка,Вишневе,Українка,Переяслав,Березань,Яготин,Славутич,Богуслав,Сквира,Тетіїв,Кагарлик,Миронівка,Узин,Макарів,Бородянка,Іванків,Згурівка,Баришівка,Володарка,Ставище,Рокитне,Біла Церква',
+    'Вінницька область': 'Вінниця,Гайсин,Жмеринка,Могилів-Подільський,Тульчин,Хмільник,Козятин,Ладижин,Бар,Калинівка,Немирів,Іллінці,Погребище,Тиврів,Ямпіль,Бершадь,Липовець,Шаргород,Оратів,Крижопіль',
+    'Волинська область': 'Луцьк,Ковель,Володимир,Камінь-Каширський,Нововолинськ,Ківерці,Любомль,Рожище,Горохів,Берестечко,Устилуг,Шацьк,Ратне,Старовижівка,Маневичі,Любешів,Турійськ,Локачі,Іваничі,Цумань,Колки',
+    'Дніпропетровська область': 'Дніпро,Кам’янське,Кривий Ріг,Нікополь,Самар,Павлоград,Синельникове,Жовті Води,Покров,Марганець,Тернівка,Шахтарське,Вільногірськ,П’ятихатки,Апостолове,Верхньодніпровськ,Підгородне,Перещепине,Царичанка,Магдалинівка,Солоне,Межова,Петропавлівка,Софіївка,Широке,Зеленодольськ',
+    'Донецька область': 'Краматорськ,Слов’янськ,Дружківка,Костянтинівка,Лиман,Добропілля',
+    'Житомирська область': 'Житомир,Бердичів,Звягель,Коростень,Малин,Овруч,Коростишів,Радомишль,Андрушівка,Баранівка,Олевськ,Чуднів,Попільня,Любар,Ружин,Хорошів,Пулини,Черняхів',
+    'Закарпатська область': 'Ужгород,Мукачево,Берегове,Рахів,Тячів,Хуст,Виноградів,Свалява,Іршава,Перечин,Великий Березний,Міжгір’я,Чоп,Солотвино,Королево,Буштино,Ясіня',
+    'Запорізька область': 'Запоріжжя,Вільнянськ,Оріхів,Гуляйполе,Новомиколаївка',
+    'Івано-Франківська область': 'Івано-Франківськ,Верховина,Калуш,Коломия,Косів,Надвірна,Болехів,Бурштин,Долина,Яремче,Тлумач,Рогатин,Снятин,Городенка,Галич,Тисмениця,Богородчани,Солотвин,Ворохта,Делятин,Обертин',
+    'Кіровоградська область': 'Кропивницький,Голованівськ,Новоукраїнка,Олександрія,Світловодськ,Знам’янка,Долинська,Бобринець,Гайворон,Мала Виска,Помічна,Новомиргород,Олександрівка,Устинівка',
+    'Львівська область': 'Львів,Дрогобич,Золочів,Самбір,Стрий,Шептицький,Яворів,Борислав,Трускавець,Новояворівськ,Новий Розділ,Жовква,Городок,Мостиська,Броди,Жидачів,Ходорів,Сокаль,Буськ,Пустомити,Миколаїв,Моршин,Сколе,Турка,Старий Самбір,Перемишляни,Бібрка,Кам’янка-Бузька,Радехів,Винники,Великі Мости,Рава-Руська,Добромиль,Рудки,Комарно,Глиняни,Белз,Брюховичі,Судова Вишня,Хирів',
+    'Миколаївська область': 'Миколаїв,Баштанка,Вознесенськ,Первомайськ,Южноукраїнськ,Новий Буг,Очаків,Березанка,Врадіївка,Арбузинка,Казанка,Єланець,Братське,Доманівка,Нова Одеса,Снігурівка',
+    'Одеська область': 'Одеса,Березівка,Білгород-Дністровський,Болград,Ізмаїл,Подільськ,Роздільна,Чорноморськ,Южне,Овідіополь,Кілія,Рені,Балта,Ананьїв,Арциз,Татарбунари,Теплодар,Затока,Сарата,Кодима,Біляївка,Любашівка',
+    'Полтавська область': 'Полтава,Кременчук,Лубни,Миргород,Горішні Плавні,Гадяч,Карлівка,Пирятин,Хорол,Глобине,Решетилівка,Зіньків,Кобеляки,Гребінка,Лохвиця,Котельва,Диканька,Чорнухи,Семенівка',
+    'Рівненська область': 'Рівне,Вараш,Дубно,Сарни,Костопіль,Здолбунів,Острог,Березне,Радивилів,Корець,Володимирець,Дубровиця,Зарічне,Рокитне,Млинів,Демидівка,Гоща',
+    'Сумська область': 'Суми,Конотоп,Охтирка,Ромни,Шостка,Глухів,Лебедин,Тростянець,Кролевець,Путивль,Білопілля,Буринь,Недригайлів,Липова Долина,Середина-Буда,Ворожба',
+    'Тернопільська область': 'Тернопіль,Чортків,Кременець,Бережани,Збараж,Заліщики,Теребовля,Бучач,Ланівці,Почаїв,Шумськ,Зборів,Підгайці,Монастириська,Борщів,Гусятин,Скалат,Копичинці',
+    'Харківська область': 'Харків,Богодухів,Ізюм,Берестин,Куп’янськ,Лозова,Чугуїв,Мерефа,Балаклія,Люботин,Зміїв,Первомайський,Валки,Дергачі,Солоницівка,Пісочин,Південне,Барвінкове,Золочів,Нова Водолага',
+    'Херсонська область': 'Херсон,Берислав,Високопілля',
+    'Хмельницька область': 'Хмельницький,Кам’янець-Подільський,Шепетівка,Нетішин,Славута,Старокостянтинів,Полонне,Красилів,Ізяслав,Волочиськ,Деражня,Городок,Дунаївці,Летичів,Віньківці,Чемерівці,Ярмолинці,Теофіполь,Білогір’я',
+    'Черкаська область': 'Черкаси,Звенигородка,Золотоноша,Умань,Сміла,Канів,Корсунь-Шевченківський,Шпола,Тальне,Городище,Кам’янка,Жашків,Христинівка,Чигирин,Монастирище,Ватутіне,Драбів,Лисянка,Маньківка,Чорнобай',
+    'Чернівецька область': 'Чернівці,Вижниця,Кельменці,Новоселиця,Хотин,Сторожинець,Кіцмань,Заставна,Новодністровськ,Герца,Глибока,Путила,Сокиряни,Берегомет',
+    'Чернігівська область': 'Чернігів,Корюківка,Ніжин,Новгород-Сіверський,Прилуки,Бахмач,Мена,Носівка,Борзна,Козелець,Городня,Остер,Ічня,Сновськ,Семенівка,Сосниця,Варва,Срібне,Талалаївка,Бобровиця',
+  };
+  const norm = (t) => String(t).toLowerCase().replace(/[’'ʼ`]/g, '’').replace(/ё/g, 'е').trim();
+  const shortOblast = (o) => o.replace(/ область/, ' обл.');
+  const oblastOf = (r) => r.oblast || r.name;
+  // Список міст лише з тих областей, для яких є дані
+  function cityIndex() {
+    const have = new Set(state.regions.map(oblastOf));
+    const seen = new Set(), list = [];
+    for (const [ob, str] of Object.entries(CITIES)) {
+      if (!have.has(ob)) continue;
+      for (const name of str.split(',')) {
+        const key = name + '|' + ob;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        list.push({ name, oblast: ob, n: norm(name) });
+      }
+    }
+    return list;
   }
 
   // ---------- стан ----------
@@ -333,20 +426,36 @@
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('svitlo') || '{}'); } catch {}
   const state = {
+    oblast: '',
     region: params.get('r') || saved.region || '',
+    city: params.get('c') || saved.city || '',
     group: params.get('g') || saved.group || '',
     regions: [],
+    cities: [],
     file: null,
     demo: false,
   };
   let demo = null;
 
   function persist() {
-    try { localStorage.setItem('svitlo', JSON.stringify({ region: state.region, group: state.group })); } catch {}
+    try { localStorage.setItem('svitlo', JSON.stringify({ region: state.region, group: state.group, city: state.city })); } catch {}
     const u = new URL(location.href);
-    if (state.region) u.searchParams.set('r', state.region); else u.searchParams.delete('r');
-    if (state.group) u.searchParams.set('g', state.group); else u.searchParams.delete('g');
+    for (const [k, v] of [['r', state.region], ['g', state.group], ['c', state.city]]) {
+      if (v) u.searchParams.set(k, v); else u.searchParams.delete(k);
+    }
     history.replaceState(null, '', u);
+  }
+
+  const opsFor = (ob) => state.regions.filter(r => oblastOf(r) === ob);
+
+  // Обрати область: якщо оператор один — він стає регіоном одразу
+  function setOblast(ob) {
+    state.oblast = ob;
+    const ops = opsFor(ob);
+    const prev = state.region;
+    if (ops.length === 1) state.region = ops[0].id;
+    else if (!ops.some(r => r.id === state.region)) state.region = '';
+    if (state.region !== prev) state.group = '';
   }
 
   async function getJSON(name) {
@@ -356,10 +465,29 @@
   }
 
   // ---------- рендер ----------
-  function renderRegions() {
-    const sel = $('region');
-    sel.innerHTML = '<option value="">— оберіть регіон —</option>' + state.regions.map(r =>
-      `<option value="${r.id}"${r.id === state.region ? ' selected' : ''}>${r.name}${r.ok === false ? ' (тимчасово без оновлень)' : ''}</option>`).join('');
+  function renderOblasts() {
+    const sel = $('oblast');
+    const seen = new Set(), obs = [];
+    for (const r of state.regions) { const o = oblastOf(r); if (!seen.has(o)) { seen.add(o); obs.push(o); } }
+    obs.sort((a, b) => a.localeCompare(b, 'uk'));
+    sel.innerHTML = '<option value="">— оберіть область —</option>' + obs.map(o => {
+      const stale = opsFor(o).every(r => r.ok === false);
+      return `<option value="${o}"${o === state.oblast ? ' selected' : ''}>${o}${stale ? ' (тимчасово без оновлень)' : ''}</option>`;
+    }).join('');
+  }
+
+  function renderCity() {
+    $('cityChip').hidden = !state.city;
+    $('cityChipText').textContent = state.city;
+    $('city').hidden = !!state.city;
+    if (state.city) $('sugg').innerHTML = '';
+  }
+
+  function renderOps() {
+    const ops = state.oblast ? opsFor(state.oblast) : [];
+    $('opsBox').hidden = ops.length < 2;
+    $('ops').innerHTML = ops.length < 2 ? '' : ops.map(r =>
+      `<button type="button" data-r="${r.id}" aria-pressed="${r.id === state.region}">${r.company || r.name}</button>`).join('');
   }
 
   function renderGroups() {
@@ -367,9 +495,16 @@
     const reg = state.regions.find(r => r.id === state.region);
     const groups = reg ? reg.groups : [];
     box.innerHTML = groups.map(g => `<button type="button" data-g="${g}" aria-pressed="${g === state.group}">${g}</button>`).join('');
-    $('groupHint').hidden = !!state.group;
-    if (reg && !groups.length) box.innerHTML = '<p class="hint" style="grid-column:1/-1">Для цього регіону зараз немає даних.</p>';
+    $('groupHint').hidden = !!state.group || !reg;
+    if (reg && !groups.length) box.innerHTML = '<p class="hint" style="grid-column:1/-1">Для цієї області зараз немає даних.</p>';
+    const hint = $('areaHint');
+    hint.hidden = !(reg && state.city && state.oblast !== 'Київ (місто)');
+    hint.textContent = hint.hidden ? '' :
+      `${state.city} — ${shortOblast(state.oblast)}${reg.company ? ' (' + reg.company + ')' : ''}: графік спільний для всієї області. ` +
+      'Відрізняється лише черга — вона залежить від вашої адреси.';
   }
+
+  function renderSelect() { renderOblasts(); renderCity(); renderOps(); renderGroups(); }
 
   function renderWidget() {
     const now = kyivNow();
@@ -379,7 +514,9 @@
     const day = days ? days.find(d => d.date === now.date) : null;
 
     $('wGroup').textContent = state.group || '—';
-    $('wRegion').textContent = reg ? reg.name : 'Оберіть регіон і групу нижче';
+    $('wRegion').textContent = reg
+      ? (state.city && state.city !== 'Київ' ? `${state.city} · ${shortOblast(reg.name)}` : reg.name)
+      : 'Оберіть область і групу нижче';
     $('wDayDate').textContent = fmtDate(now.date);
 
     const bar = $('wBar');
@@ -388,7 +525,7 @@
 
     if (!state.group || !state.file) {
       bar.className = 'bar unknown';
-      bar.innerHTML = `<div class="bar-msg">${state.region ? 'Оберіть групу' : 'Оберіть регіон'}</div>`;
+      bar.innerHTML = `<div class="bar-msg">${state.region ? 'Оберіть групу' : state.oblast ? 'Оберіть оператора' : 'Оберіть область'}</div>`;
       slots.innerHTML = '';
       pill.className = 'pill unknown';
       $('wPillText').textContent = '—';
@@ -440,9 +577,10 @@
       $('banner').hidden = false;
       $('banner').textContent = 'Демо-режим: дані ще не зібрані. Після запуску на GitHub тут будуть справжні графіки.';
     }
-    if (state.region && !state.regions.some(r => r.id === state.region)) state.region = '';
-    renderRegions();
-    renderGroups();
+    const cur = state.regions.find(r => r.id === state.region);
+    if (cur) state.oblast = oblastOf(cur); else state.region = '';
+    state.cities = cityIndex();
+    renderSelect();
     await loadFile();
   }
 
@@ -460,11 +598,56 @@
   }
 
   // ---------- події ----------
-  $('region').addEventListener('change', (e) => {
-    state.region = e.target.value;
-    state.group = '';
+  function changed(regionBefore) {
     persist();
-    loadFile();
+    renderSelect();
+    if (state.region !== regionBefore) loadFile(); else renderWidget();
+  }
+
+  $('oblast').addEventListener('change', (e) => {
+    const before = state.region;
+    // місто з іншої області вже не підходить
+    if (state.city && !state.cities.some(c => c.name === state.city && c.oblast === e.target.value)) state.city = '';
+    setOblast(e.target.value);
+    changed(before);
+  });
+
+  $('ops').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-r]');
+    if (!b) return;
+    const before = state.region;
+    if (b.dataset.r !== state.region) { state.region = b.dataset.r; state.group = ''; }
+    changed(before);
+  });
+
+  // Пошук міста: спершу ті, що починаються з введеного, далі — що містять
+  $('city').addEventListener('input', (e) => {
+    const q = norm(e.target.value);
+    const box = $('sugg');
+    if (!q) { box.innerHTML = ''; return; }
+    const starts = state.cities.filter(c => c.n.startsWith(q));
+    const has = state.cities.filter(c => !c.n.startsWith(q) && c.n.includes(q));
+    const found = [...starts, ...has].slice(0, 8);
+    box.innerHTML = found.length
+      ? found.map((c) => `<li><button type="button" data-city="${c.name}" data-ob="${c.oblast}">${c.name}<span>${shortOblast(c.oblast)}</span></button></li>`).join('')
+      : '<li><button type="button" disabled>Не знайдено — оберіть область зі списку вище<span></span></button></li>';
+  });
+  $('city').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { const first = $('sugg').querySelector('button[data-city]'); if (first) first.click(); }
+  });
+  $('sugg').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-city]');
+    if (!b) return;
+    const before = state.region;
+    state.city = b.dataset.city;
+    setOblast(b.dataset.ob);
+    $('city').value = '';
+    changed(before);
+  });
+  $('cityClear').addEventListener('click', () => {
+    state.city = '';
+    changed(state.region);
+    $('city').focus();
   });
   $('groups').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-g]');
