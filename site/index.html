@@ -93,6 +93,7 @@
   .w-day { margin-top: 22px; display: flex; justify-content: space-between; align-items: baseline; }
   .w-day b { font-size: 15px; }
   .w-day span { color: var(--muted); font-size: 13px; }
+  .w-day.tomorrow { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
 
   .bar {
     position: relative; height: 46px; margin-top: 10px; border-radius: 12px; overflow: hidden;
@@ -231,6 +232,13 @@
     <div class="bar unknown" id="wBar"><div class="bar-msg">Немає даних</div></div>
     <div class="ticks"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
     <ul class="slots" id="wSlots"></ul>
+
+    <div id="wTomorrow" hidden>
+      <div class="w-day tomorrow"><b>Завтра</b><span id="wTomDate"></span></div>
+      <div class="bar unknown" id="wTomBar"></div>
+      <div class="ticks"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+      <ul class="slots" id="wTomSlots"></ul>
+    </div>
     <div class="w-foot">
       <div class="legend"><span><i style="background:var(--on)"></i>світло є</span><span><i style="background:var(--off)"></i>немає</span><span><i style="background:repeating-linear-gradient(135deg,var(--off) 0 3px,var(--maybe) 3px 6px)"></i>можливо</span></div>
       <span id="wUpdated"></span>
@@ -330,6 +338,39 @@
     .format(new Date(d + 'T12:00:00Z'));
   const fmtTime = (iso) => iso ? new Intl.DateTimeFormat('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: TZ }).format(new Date(iso)) : '';
 
+  const addDay = (date, n = 1) => {
+    const d = new Date(date + 'T12:00:00Z');
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  };
+
+  // Смуга й список інтервалів для одного дня.
+  // nowMin = null для завтра: без червоної риски і без закреслених минулих.
+  function drawDay(bar, slots, day, nowMin, emptyText) {
+    const lines = '<div class="hourlines">' + '<i></i>'.repeat(24) + '</div>';
+    const nowMark = nowMin == null ? '' : `<div class="now" style="left:${(nowMin / 1440 * 100).toFixed(2)}%"></div>`;
+    if (!day || day.status === 'unknown') {
+      bar.className = 'bar unknown';
+      bar.innerHTML = `<div class="bar-msg">${emptyText}</div>` + nowMark;
+      slots.innerHTML = '';
+      return;
+    }
+    if (day.status === 'emergency') {
+      bar.className = 'bar';
+      bar.innerHTML = '<div class="seg" style="left:0;width:100%"></div><div class="bar-msg" style="color:#fff">Аварійні відключення</div>' + nowMark;
+      slots.innerHTML = '';
+      return;
+    }
+    bar.className = 'bar';
+    bar.innerHTML = day.intervals.map(i => {
+      const a = toMin(i.from) / 1440 * 100, b = toMin(i.to) / 1440 * 100;
+      return `<div class="seg ${i.kind}" style="left:${a}%;width:${b - a}%"></div>`;
+    }).join('') + lines + nowMark;
+    slots.innerHTML = day.intervals.length
+      ? day.intervals.map(i => `<li class="${i.kind}${nowMin != null && toMin(i.to) <= nowMin ? ' past' : ''}">${i.from}–${i.to}${i.kind === 'maybe' ? ' ?' : ''}</li>`).join('')
+      : '<li>Відключень не заплановано</li>';
+  }
+
   // Поточний стан і наступна зміна
   function stateNow(day, nowMin) {
     if (!day || day.status === 'unknown') return { kind: 'unknown', text: 'Графіка ще немає' };
@@ -350,7 +391,12 @@
   // ---------- демо-дані (коли сайт відкрито без зібраних даних) ----------
   function demoData() {
     const today = kyivNow().date;
-    const mk = (ints) => [{ date: today, status: 'scheduled', intervals: ints.map(([from, to, kind = 'off']) => ({ from, to, kind })) }];
+    const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const shift = (t) => t === '24:00' ? t : hm(Math.min(1440, toMin(t) + 120));
+    const mk = (ints) => [
+      { date: today, status: 'scheduled', intervals: ints.map(([from, to, kind = 'off']) => ({ from, to, kind })) },
+      { date: addDay(today), status: 'scheduled', intervals: ints.map(([from, to, kind = 'off']) => ({ from: shift(from), to: shift(to), kind })).filter(i => i.from < i.to) },
+    ];
     const groups = {
       '1.1': mk([['00:00', '03:30'], ['10:30', '14:00'], ['21:00', '24:00', 'maybe']]),
       '1.2': mk([['03:30', '07:00'], ['14:00', '17:30']]),
@@ -523,7 +569,9 @@
     const slots = $('wSlots');
     const pill = $('wPill');
 
+    const tomBox = $('wTomorrow');
     if (!state.group || !state.file) {
+      tomBox.hidden = true;
       bar.className = 'bar unknown';
       bar.innerHTML = `<div class="bar-msg">${state.region ? 'Оберіть групу' : state.oblast ? 'Оберіть оператора' : 'Оберіть область'}</div>`;
       slots.innerHTML = '';
@@ -538,31 +586,13 @@
     $('wPillText').textContent = st.text;
     $('wUpdated').textContent = state.file.fetchedAt ? 'оновлено ' + fmtTime(state.file.fetchedAt) : '';
 
-    const lines = '<div class="hourlines">' + '<i></i>'.repeat(24) + '</div>';
-    const nowMark = `<div class="now" style="left:${(now.min / 1440 * 100).toFixed(2)}%"></div>`;
+    drawDay(bar, slots, day, now.min, 'Графік на сьогодні ще не опубліковано');
 
-    if (!day || day.status === 'unknown') {
-      bar.className = 'bar unknown';
-      bar.innerHTML = '<div class="bar-msg">Графік на сьогодні ще не опубліковано</div>' + nowMark;
-      slots.innerHTML = '';
-      return;
-    }
-    if (day.status === 'emergency') {
-      bar.className = 'bar';
-      bar.innerHTML = '<div class="seg" style="left:0;width:100%"></div><div class="bar-msg" style="color:#fff">Аварійні відключення</div>' + nowMark;
-      slots.innerHTML = '';
-      return;
-    }
-
-    bar.className = 'bar';
-    bar.innerHTML = day.intervals.map(i => {
-      const a = toMin(i.from) / 1440 * 100, b = toMin(i.to) / 1440 * 100;
-      return `<div class="seg ${i.kind}" style="left:${a}%;width:${b - a}%"></div>`;
-    }).join('') + lines + nowMark;
-
-    slots.innerHTML = day.intervals.length
-      ? day.intervals.map(i => `<li class="${i.kind}${toMin(i.to) <= now.min ? ' past' : ''}">${i.from}–${i.to}${i.kind === 'maybe' ? ' ?' : ''}</li>`).join('')
-      : '<li>Відключень не заплановано</li>';
+    const tomDate = addDay(now.date);
+    const tom = days ? days.find(d => d.date === tomDate) : null;
+    tomBox.hidden = false;
+    $('wTomDate').textContent = fmtDate(tomDate);
+    drawDay($('wTomBar'), $('wTomSlots'), tom, null, 'Графік на завтра ще не опубліковано');
   }
 
   // ---------- дані ----------
