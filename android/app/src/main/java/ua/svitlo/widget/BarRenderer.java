@@ -96,4 +96,29 @@ final class BarRenderer {
         }
         return bmp;
     }
+
+    /** Тонка смуга на завтра: без підписів годин і без риски «зараз». */
+    static Bitmap renderMini(String status, List<Data.Interval> intervals) {
+        final int W = 600, H = 30;
+        final float r = 12f;
+        Bitmap bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        RectF bar = new RectF(0, 0, W, H);
+        Path clip = new Path();
+        clip.addRoundRect(bar, r, r, Path.Direction.CW);
+        c.clipPath(clip);
+        if ("emergency".equals(status)) {
+            p.setColor(OFF);
+            c.drawRect(bar, p);
+            return bmp;
+        }
+        p.setColor(ON);
+        c.drawRect(bar, p);
+        for (Data.Interval i : intervals) {
+            p.setColor(i.maybe ? MAYBE : OFF);
+            c.drawRect(W * i.from / 1440f, 0, W * i.to / 1440f, H, p);
+        }
+        return bmp;
+    }
 }
