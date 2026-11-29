@@ -8,6 +8,8 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.util.TypedValue;
+import android.view.View;
 import android.widget.RemoteViews;
 
 import org.json.JSONObject;
@@ -144,10 +146,40 @@ public class OutageWidget extends AppWidgetProvider {
             if (data.offline) slots = "⚠ " + slots;
             rv.setTextViewText(R.id.slots, slots);
             rv.setImageViewBitmap(R.id.bar, BarRenderer.render(status, list, nowMin));
+            showTomorrow(rv, data, group);
             mgr.updateAppWidget(id, rv);
         }
 
         scheduleNext(ctx, nextChange);
+    }
+
+    /** Рядок «Завтра» — лише коли графік на завтра вже опубліковано. */
+    private static void showTomorrow(RemoteViews rv, Data.Region data, String group) {
+        JSONObject tom = data.day(group, Data.tomorrow());
+        String st = tom == null ? "unknown" : tom.optString("status", "unknown");
+        if ("unknown".equals(st)) {
+            rv.setViewVisibility(R.id.tomRow, View.GONE);
+            return;
+        }
+        List<Data.Interval> list = Data.intervals(tom);
+        String text;
+        if ("emergency".equals(st)) text = "аварійні";
+        else if (list.isEmpty()) text = "без відключень";
+        else {
+            StringBuilder sb = new StringBuilder();
+            for (int k = 0; k < list.size(); k++) {
+                Data.Interval i = list.get(k);
+                if (k > 0) sb.append(", ");
+                sb.append(i.fromText).append('–').append(i.toText);
+                if (i.maybe) sb.append('?');
+            }
+            text = sb.toString();
+        }
+        rv.setViewVisibility(R.id.tomRow, View.VISIBLE);
+        rv.setImageViewBitmap(R.id.tomBar, BarRenderer.renderMini(st, list));
+        rv.setTextViewText(R.id.tomSlots, text);
+        // трохи менший номер групи, щоб усе влізло у віджет 2 клітинки заввишки
+        rv.setTextViewTextSize(R.id.group, TypedValue.COMPLEX_UNIT_SP, 28);
     }
 
     private static void setStatus(RemoteViews rv, String text, boolean off) {
