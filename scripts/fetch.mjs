@@ -151,14 +151,18 @@ async function main() {
       const groups = convertRegion(feed, dates)
       const list = sortGroups(Object.keys(groups))
       if (!list.length) throw new Error('немає груп')
+      // Час беремо з фіду, а не поточний: тоді файли змінюються лише тоді,
+      // коли змінилися дані, і сайт не перезбирається зайвий раз.
+      const t = new Date(index[op].updatedAt || NaN)
+      const stamp = isNaN(t) ? now.toISOString() : t.toISOString()
       await writeFile(path.join(OUT, `${id}.json`), JSON.stringify({
         region: id,
         name,
         updatedAt: index[op].updatedAt || null,
-        fetchedAt: now.toISOString(),
+        fetchedAt: stamp,
         groups,
       }))
-      out.push({ id, name, groups: list, ok: index[op].ok !== false, fetchedAt: now.toISOString() })
+      out.push({ id, name, groups: list, ok: index[op].ok !== false, fetchedAt: stamp })
       okCount++
       console.log(`✔ ${op} → ${id}: ${list.length} груп`)
     } catch (e) {
@@ -170,7 +174,11 @@ async function main() {
 
   out.sort((a, b) => a.name.localeCompare(b.name, 'uk'))
   await writeFile(path.join(OUT, 'regions.json'),
-    JSON.stringify({ generatedAt: now.toISOString(), today, regions: out }))
+    JSON.stringify({
+      generatedAt: out.map((r) => r.fetchedAt).filter(Boolean).sort().pop() || now.toISOString(),
+      today,
+      regions: out,
+    }))
   console.log(`Готово: ${okCount}/${operators.length} регіонів оновлено`)
   if (okCount === 0) process.exitCode = 1
 }
