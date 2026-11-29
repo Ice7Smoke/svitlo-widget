@@ -45,6 +45,19 @@ function kyivNow() {
   return { date: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute, hm: `${p.hour}:${p.minute}` }
 }
 const toMin = (t) => (t === "24:00" ? 1440 : +t.slice(0, 2) * 60 + +t.slice(3, 5))
+const addDay = (date) => {
+  const d = new Date(date + "T12:00:00Z")
+  d.setUTCDate(d.getUTCDate() + 1)
+  return d.toISOString().slice(0, 10)
+}
+
+// Короткий опис дня: «12:00–15:30», «без відключень», «аварійні»
+function dayText(day) {
+  if (!day || day.status === "unknown") return "графіка ще немає"
+  if (day.status === "emergency") return "аварійні відключення"
+  if (day.status === "no-outages" || !(day.intervals || []).length) return "без відключень"
+  return day.intervals.map((i) => `${i.from}–${i.to}${i.kind === "maybe" ? "?" : ""}`).join(", ")
+}
 
 // ---------- дані з кешем ----------
 async function loadRegion() {
@@ -134,6 +147,35 @@ function drawBar(day, nowMin, width) {
   return ctx.getImage()
 }
 
+// Тонка смуга на завтра: без підписів і без риски «зараз»
+function drawMini(day, width) {
+  const H = 10, r = 4
+  const ctx = new DrawContext()
+  ctx.size = new Size(width, H)
+  ctx.opaque = false
+  ctx.respectScreenScale = true
+  const xOf = (m) => (m / 1440) * width
+  const clip = new Path()
+  clip.addRoundedRect(new Rect(0, 0, width, H), r, r)
+  ctx.addPath(clip)
+  ctx.setFillColor(day.status === "emergency" ? C.off : C.on)
+  ctx.fillPath()
+  if (day.status !== "emergency") {
+    for (const i of day.intervals || []) {
+      const a = xOf(toMin(i.from)), b = xOf(toMin(i.to))
+      ctx.setFillColor(i.kind === "maybe" ? C.maybe : C.off)
+      const L = a <= 0.5, R = b >= width - 0.5
+      if (!L && !R) { ctx.fillRect(new Rect(a, 0, b - a, H)); continue }
+      const p = new Path()
+      p.addRoundedRect(new Rect(a, 0, b - a, H), r, r)
+      ctx.addPath(p); ctx.fillPath()
+      const x0 = L ? a + r : a, x1 = R ? b - r : b
+      if (x1 > x0) ctx.fillRect(new Rect(x0, 0, x1 - x0, H))
+    }
+  }
+  return ctx.getImage()
+}
+
 // ---------- віджет ----------
 async function build() {
   const family = config.widgetFamily || "medium"
@@ -142,6 +184,9 @@ async function build() {
   const days = data && data.groups ? data.groups[group] : null
   const day = days ? days.find((d) => d.date === now.date) : null
   const st = stateNow(day, now.min)
+  // Завтра показуємо, лише коли графік уже опубліковано
+  const tom = days ? days.find((d) => d.date === addDay(now.date)) : null
+  const hasTom = !!(tom && tom.status && tom.status !== "unknown")
 
   const w = new ListWidget()
   w.backgroundColor = C.bg
@@ -164,6 +209,11 @@ async function build() {
       const s = w.addText(st.kind === "on" ? "є" : st.kind === "off" ? "немає" : "?"); s.font = Font.systemFont(10); s.centerAlignText()
     } else {
       const t = w.addText(`⚡ ${group} · ${st.text}`); t.font = Font.semiboldSystemFont(13)
+      if (family === "accessoryRectangular") {
+        t.lineLimit = 1; t.minimumScaleFactor = 0.7
+        const tt = w.addText(`Сьогодні: ${dayText(day)}`); tt.font = Font.systemFont(12); tt.lineLimit = 1; tt.minimumScaleFactor = 0.6
+        if (hasTom) { const tm = w.addText(`Завтра: ${dayText(tom)}`); tm.font = Font.systemFont(12); tm.lineLimit = 1; tm.minimumScaleFactor = 0.6 }
+      }
     }
     return w
   }
@@ -188,7 +238,8 @@ async function build() {
   const lbl = left.addText("ГРУПА")
   lbl.font = Font.semiboldSystemFont(10); lbl.textColor = C.muted
   const g = left.addText(group)
-  g.font = Font.heavySystemFont(small ? 34 : 38); g.textColor = C.ink
+  // коли є рядок «Завтра», трохи зменшуємо номер групи, щоб усе влізло
+  g.font = Font.heavySystemFont(hasTom ? (small ? 28 : 30) : (small ? 34 : 38)); g.textColor = C.ink
   g.minimumScaleFactor = 0.6; g.lineLimit = 1
   top.addSpacer()
 
@@ -229,6 +280,25 @@ async function build() {
     ft.font = Font.mediumSystemFont(11); ft.textColor = C.muted; ft.lineLimit = 1; ft.minimumScaleFactor = 0.7
     foot.addSpacer()
     if (offline) { const o = foot.addText(" ⚠︎"); o.font = Font.systemFont(11); o.textColor = C.muted }
+  }
+
+  // Рядок «Завтра»: тонка смуга + інтервали (з’являється, щойно графік опублікують)
+  if (hasTom) {
+    w.addSpacer(small ? 4 : 5)
+    const row = w.addStack()
+    row.centerAlignContent()
+    const lt = row.addText("Завтра")
+    lt.font = Font.semiboldSystemFont(small ? 9 : 11); lt.textColor = C.ink
+    row.addSpacer(6)
+    const mW = small ? 84 : 140
+    const mi = row.addImage(drawMini(tom, mW))
+    mi.imageSize = new Size(mW, small ? 8 : 10)
+    if (!small) {
+      row.addSpacer(8)
+      const tt = row.addText(dayText(tom))
+      tt.font = Font.mediumSystemFont(11); tt.textColor = C.muted; tt.lineLimit = 1; tt.minimumScaleFactor = 0.6
+    }
+    row.addSpacer()
   }
   return w
 }
