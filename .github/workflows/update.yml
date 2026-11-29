@@ -29,12 +29,6 @@ jobs:
         with:
           node-version: 22
 
-      - name: Бібліотека ua-outages
-        run: |
-          git clone --depth 1 https://github.com/hukpo/ua-outages vendor/ua-outages
-          (cd vendor/ua-outages && (npm ci || npm install) && npm run build --if-present)
-          npm install --no-save ./vendor/ua-outages
-
       - name: Попередні дані (на випадок, якщо якийсь регіон не відповість)
         run: |
           mkdir -p out/data
