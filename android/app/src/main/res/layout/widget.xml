@@ -79,4 +79,43 @@
         android:text=""
         android:textColor="@color/muted"
         android:textSize="11sp" />
+
+    <!-- Завтра: з'являється, коли графік на завтра опубліковано -->
+    <LinearLayout
+        android:id="@+id/tomRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/tomorrow"
+            android:textColor="@color/ink"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/tomBar"
+            android:layout_width="0dp"
+            android:layout_height="9dp"
+            android:layout_marginStart="6dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:contentDescription="@string/tom_description"
+            android:scaleType="fitXY" />
+
+        <TextView
+            android:id="@+id/tomSlots"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:maxWidth="150dp"
+            android:textColor="@color/muted"
+            android:textSize="11sp" />
+    </LinearLayout>
 </LinearLayout>
