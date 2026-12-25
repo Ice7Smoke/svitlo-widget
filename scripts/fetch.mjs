@@ -72,13 +72,37 @@ const hm = (min) => {
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 }
 
-async function getJSON(name) {
-  const res = await fetch(FEED + name + '?t=' + Date.now(), {
-    headers: { 'User-Agent': 'svitlo-widget' },
-    signal: AbortSignal.timeout(30_000),
-  })
-  if (!res.ok) throw new Error(`HTTP ${res.status} для ${name}`)
-  return res.json()
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+// Фід інколи на мить відповідає 503/502 або обриває з'єднання.
+// Тоді пробуємо ще двічі (через 5 і 15 с), і лише потім здаємося.
+async function getJSON(name, tries = 3) {
+  for (let i = 1; ; i++) {
+    try {
+      const res = await fetch(FEED + name + '?t=' + Date.now(), {
+        headers: { 'User-Agent': 'svitlo-widget' },
+        signal: AbortSignal.timeout(30_000),
+      })
+      if (!res.ok) {
+        const err = new Error(`HTTP ${res.status} для ${name}`)
+        // 4xx (крім 429) — не тимчасова помилка, повторювати немає сенсу
+        err.retry = res.status >= 500 || res.status === 429
+        throw err
+      }
+      return await res.json()
+    } catch (e) {
+      const retry = e?.retry !== false
+      if (!retry || i >= tries) throw e
+      console.warn(`… ${name}: ${e?.message || e}, повтор ${i}/${tries - 1}`)
+      await sleep(i === 1 ? 5_000 : 15_000)
+    }
+  }
+}
+
+// Скільки годин тому оновлювались дані, що вже лежать на сайті
+function ageHours(iso, now) {
+  const t = new Date(iso || NaN)
+  return isNaN(t) ? Infinity : (now - t) / 3_600_000
 }
 
 // День у форматі YASNO → наш формат
@@ -144,7 +168,19 @@ async function main() {
   try { oldIndex = JSON.parse(await readFile(path.join(OUT, 'regions.json'), 'utf8')) } catch {}
   const oldById = new Map((oldIndex.regions || []).map((r) => [r.id, r]))
 
-  const index = await getJSON('index.json')
+  let index
+  try {
+    index = await getJSON('index.json')
+  } catch (e) {
+    // Фід недоступний навіть після повторів. На сайті лишаються попередні дані
+    // (їх уже скопійовано в out/data), тож запуск вважаємо помилкою лише тоді,
+    // коли дані застаріли більше ніж на 6 годин — щоб лист прийшов тільки
+    // про справжню довгу проблему, а не про хвилинний збій.
+    const age = ageHours(oldIndex.generatedAt, now)
+    console.warn(`✘ Фід недоступний: ${e?.message || e}. Дані на сайті ${age === Infinity ? 'відсутні' : `від ${age.toFixed(1)} год тому`}.`)
+    if (age > 6) process.exitCode = 1
+    return
+  }
   const operators = Object.keys(index).filter((k) => index[k] && typeof index[k] === 'object' && 'ok' in index[k])
 
   const out = []
@@ -189,7 +225,7 @@ async function main() {
       regions: out,
     }))
   console.log(`Готово: ${okCount}/${operators.length} регіонів оновлено`)
-  if (okCount === 0) process.exitCode = 1
+  if (okCount === 0 && ageHours(oldIndex.generatedAt, now) > 6) process.exitCode = 1
 }
 
 if (process.argv[1] && import.meta.url.endsWith(path.basename(process.argv[1]))) {
